@@ -16,9 +16,8 @@ export default function Navbar({ onAddEmployee, onShowAnalytics, onExport, onRef
   const [isDark, setIsDark] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
 
-  const handleLogout = () => {
-    localStorage.removeItem('isAuthenticated');
-    localStorage.removeItem('userEmail');
+  const handleLogout = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
     router.push('/login');
   };
 

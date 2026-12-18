@@ -17,7 +17,7 @@ import { exportToCSV, exportToJSON, exportToPDF, printEmployees } from '@/utils/
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { employees, loading, error, addEmployee, updateEmployee, deleteEmployee } = useEmployees();
+  const { employees, loading, error, addEmployee, updateEmployee, deleteEmployee, refetch } = useEmployees();
   
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
@@ -37,10 +37,11 @@ export default function DashboardPage() {
 
   // Check authentication
   useEffect(() => {
-    const isAuth = localStorage.getItem('isAuthenticated');
-    if (!isAuth) {
-      router.push('/login');
-    }
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then(response => {
+        if (!response.ok) router.push('/login');
+      })
+      .catch(() => router.push('/login'));
   }, [router]);
 
   // Get unique departments (sorted alphabetically)
@@ -59,11 +60,6 @@ export default function DashboardPage() {
     const matchesDepartment = filterDept === 'all' || empDept === filterDept;
     
     const matchesStatus = statusFilter === 'all' || emp.status === statusFilter;
-
-    // Debug logging
-    if (filterDept !== 'all' && matchesDepartment) {
-      console.log(`Match found: ${emp.firstName} ${emp.lastName} - Dept: "${empDept}" === Filter: "${filterDept}"`);
-    }
 
     return matchesSearch && matchesDepartment && matchesStatus;
   }).sort((a, b) => {
@@ -153,8 +149,7 @@ export default function DashboardPage() {
   };
 
   const handleRefreshData = () => {
-    localStorage.removeItem('employees_data');
-    window.location.reload();
+    refetch();
   };
 
   const toggleSort = (field: 'name' | 'salary' | 'department') => {

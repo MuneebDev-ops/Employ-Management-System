@@ -41,25 +41,28 @@ export default function LoginPage() {
     return isValid;
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     
     if (!validateForm()) return;
 
     setLoading(true);
 
-    // Validate credentials
-    if (email === 'admin@test.com' && password === 'admin123') {
-      localStorage.setItem('isAuthenticated', 'true');
-      localStorage.setItem('userEmail', email);
-      setTimeout(() => {
-        router.push('/dashboard');
-      }, 500);
-    } else {
-      setErrors({ 
-        email: '', 
-        password: 'Invalid email or password' 
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
       });
+      const data = await response.json();
+      if (!response.ok) {
+        setErrors({ email: '', password: data.error || 'Invalid email or password' });
+        setLoading(false);
+        return;
+      }
+      router.push('/dashboard');
+    } catch {
+      setErrors({ email: '', password: 'Unable to connect. Please try again.' });
       setLoading(false);
     }
   };

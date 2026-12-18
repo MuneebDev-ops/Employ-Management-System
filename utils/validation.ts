@@ -63,10 +63,10 @@ export const validators = {
 // Helper to run multiple validators on a single field
 export const validateField = (
   value: any,
-  validationRules: Array<() => string | null>
+  validationRules: Array<(value: any) => string | null>
 ): string | null => {
   for (const rule of validationRules) {
-    const error = rule();
+    const error = rule(value);
     if (error) return error;
   }
   return null;

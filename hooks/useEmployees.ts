@@ -2,8 +2,6 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { Employee } from '@/types/employee';
-import { storage } from '@/lib/storage';
-
 export function useEmployees() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
@@ -14,22 +12,17 @@ export function useEmployees() {
       setLoading(true);
       setError(null);
 
-      // Check if we have data in localStorage
-      const stored = storage.getEmployees();
-      if (stored.length > 0) {
-        setEmployees(stored);
-        setLoading(false);
-        return;
-      }
-
-      // Fetch from API only if no stored data
-      const response = await fetch('https://dummyjson.com/users?limit=30');
+      const response = await fetch('/api/employees', { cache: 'no-store' });
+      if (response.status === 401) throw new Error('Please log in again');
       if (!response.ok) throw new Error('Failed to fetch employees');
-      
-      const data = await response.json();
-      
-      // Transform API data to our Employee type
-      const transformedEmployees: Employee[] = data.users.map((user: any) => {
+
+      let employeesFromDatabase: Employee[] = await response.json();
+
+      if (employeesFromDatabase.length === 0) {
+        const seedResponse = await fetch('https://dummyjson.com/users?limit=30');
+        if (!seedResponse.ok) throw new Error('Failed to seed employee data');
+        const data = await seedResponse.json();
+        const transformedEmployees: Employee[] = data.users.map((user: any) => {
         // Use age to determine salary range more realistically
         const baseAge = user.age || 25;
         const experienceYears = Math.max(0, baseAge - 22);
@@ -105,10 +98,18 @@ export function useEmployees() {
           performance: isHighRole ? Math.floor(Math.random() * 2) + 4 : Math.floor(Math.random() * 3) + 3,
           notes: '',
         };
-      });
+        });
+        await Promise.all(transformedEmployees.map(employee =>
+          fetch('/api/employees', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(employee),
+          })
+        ));
+        employeesFromDatabase = transformedEmployees;
+      }
 
-      storage.setEmployees(transformedEmployees);
-      setEmployees(transformedEmployees);
+      setEmployees(employeesFromDatabase);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
     } finally {
@@ -121,18 +122,36 @@ export function useEmployees() {
   }, [fetchEmployees]);
 
   const addEmployee = useCallback((employee: Employee) => {
-    storage.addEmployee(employee);
-    setEmployees(prev => [...prev, employee]);
+    void fetch('/api/employees', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(employee),
+    }).then(response => {
+      if (!response.ok) throw new Error('Failed to add employee');
+      return response.json();
+    }).then(saved => setEmployees(prev => [...prev, saved as Employee]))
+      .catch(err => setError(err instanceof Error ? err.message : 'Failed to add employee'));
   }, []);
 
   const updateEmployee = useCallback((id: number, updatedEmployee: Employee) => {
-    storage.updateEmployee(id, updatedEmployee);
-    setEmployees(prev => prev.map(emp => emp.id === id ? updatedEmployee : emp));
+    void fetch(`/api/employees/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updatedEmployee),
+    }).then(response => {
+      if (!response.ok) throw new Error('Failed to update employee');
+      return response.json();
+    }).then(saved => setEmployees(prev => prev.map(emp => emp.id === id ? saved as Employee : emp)))
+      .catch(err => setError(err instanceof Error ? err.message : 'Failed to update employee'));
   }, []);
 
   const deleteEmployee = useCallback((id: number) => {
-    storage.deleteEmployee(id);
-    setEmployees(prev => prev.filter(emp => emp.id !== id));
+    void fetch(`/api/employees/${id}`, { method: 'DELETE' })
+      .then(response => {
+        if (!response.ok) throw new Error('Failed to delete employee');
+        setEmployees(prev => prev.filter(emp => emp.id !== id));
+      })
+      .catch(err => setError(err instanceof Error ? err.message : 'Failed to delete employee'));
   }, []);
 
   return {
